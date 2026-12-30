@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.venv/
+.env
+*.key
+*.pem
+# module output: generated locally, not committed by default
+modules/liquidation-map/*.png
+modules/liquidation-map/*.json
+!modules/*/module.json

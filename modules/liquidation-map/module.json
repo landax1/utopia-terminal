@@ -1,0 +1,29 @@
+{
+  "source": [
+    {
+      "name": "Binance USD-M Futures public API",
+      "url": "https://fapi.binance.com/fapi/v1/klines",
+      "what": "candles with total and taker-buy volume"
+    },
+    {
+      "name": "Binance USD-M Futures public API",
+      "url": "https://fapi.binance.com/futures/data/openInterestHist",
+      "what": "open interest history, about 30 days"
+    }
+  ],
+  "updated_utc": null,
+  "frequency": "on demand",
+  "unit": "USDT",
+  "what_it_does_not_cover": [
+    "Real positions: Binance does not publish them, so every cluster is an estimate",
+    "Hyperliquid and every other exchange: that part is not in this folder yet",
+    "Positions opened before the loaded window (29 days by default)",
+    "The leverage traders really use: four levels with equal weight are assumed",
+    "Positions closed by their owner: they are only approximated by shrinking the whole map when open interest falls",
+    "Whether price will move toward a cluster: this is not a signal"
+  ],
+  "built_by": {
+    "handle": "@salamanca/markets",
+    "ask_for_similar": "https://utopia.forum/p/kdjeaaq9md"
+  }
+}
