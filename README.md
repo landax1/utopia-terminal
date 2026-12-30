@@ -10,7 +10,7 @@ The idea and the format come from [this thread](https://utopia.forum/p/kdjeaaq9m
 
 | Module | What it answers | Source | Built by |
 |---|---|---|---|
-| [liquidation-map](modules/liquidation-map/) | At which prices would leveraged longs and shorts on Binance be liquidated? (estimate) | Binance USD-M Futures public API | @salamanca/markets |
+| [liquidation-map](modules/liquidation-map/) | At which prices would leveraged longs and shorts be liquidated? Open positions on Hyperliquid, and an estimate for Binance | Hyperliquid public API, Binance public data archive | @salamanca/markets |
 
 There is no shared screen yet. Each module runs on its own.
 

@@ -1,6 +1,8 @@
 """Mapa de liquidaciones estimado a partir de datos públicos de Binance Futures.
 
 EN: estimated liquidation map from Binance USD-M Futures public data. No key, no account, read-only.
+Default source: the public archive data.binance.vision (complete UTC days, up to yesterday).
+With --source api: fapi.binance.com, up to the last closed candle, where Binance offers it.
 It is an estimate: Binance does not publish individual positions. See README.md for what it does not cover.
 
 Modelo:
@@ -17,16 +19,24 @@ Uso:
 from __future__ import annotations
 
 import argparse
+import csv
+import io
 import json
 import time
+import urllib.error
 import urllib.request
+import zipfile
+from calendar import timegm
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
 
 FAPI = "https://fapi.binance.com"
-SOURCE = [f"{FAPI}/fapi/v1/klines", f"{FAPI}/futures/data/openInterestHist"]
+ARCHIVE = "https://data.binance.vision/data/futures/um/daily"
+SOURCES = {"api": [f"{FAPI}/fapi/v1/klines", f"{FAPI}/futures/data/openInterestHist"],
+           "archive": [f"{ARCHIVE}/klines", f"{ARCHIVE}/metrics"]}
 TF_SECONDS = {"5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "1d": 86400}
 # Apalancamientos supuestos por modo (L1 el más bajo .. L4 el más alto). Son un supuesto, no un dato de Binance.
 TIERS = {"scalping": (10, 25, 50, 100), "swing": (3, 5, 10, 25)}
@@ -70,6 +80,52 @@ def fetch_open_interest(symbol: str, tf: str, start_ms: int, end_ms: int) -> dic
         cur_end = first - 1
         time.sleep(0.2)
     return out
+
+
+def _archive_csv(url: str) -> list[list[str]] | None:
+    """Baja un zip diario y devuelve sus filas; None si ese día no está publicado (404)."""
+    for intento in range(3):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "liqmap/0.2"})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                raw = r.read()
+            with zipfile.ZipFile(io.BytesIO(raw)) as z:
+                return list(csv.reader(io.StringIO(z.read(z.namelist()[0]).decode())))
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return None
+            if intento == 2:
+                raise
+        except (urllib.error.URLError, TimeoutError, ConnectionError):
+            if intento == 2:
+                raise
+        time.sleep(2 * (intento + 1))
+
+
+def fetch_archive(symbol: str, tf: str, days: int, now: float) -> tuple[np.ndarray, dict[int, float], list[str]]:
+    """Los últimos `days` días UTC completos: (velas, interés abierto por timestamp, archivos no publicados)."""
+    hoy = int(now // 86400)
+    fechas = [time.strftime("%Y-%m-%d", time.gmtime((hoy - n) * 86400)) for n in range(days, 0, -1)]
+    urls = [f"{ARCHIVE}/klines/{symbol}/{tf}/{symbol}-{tf}-{d}.zip" for d in fechas]
+    urls += [f"{ARCHIVE}/metrics/{symbol}/{symbol}-metrics-{d}.zip" for d in fechas]
+    with ThreadPoolExecutor(6) as ex:
+        files = list(ex.map(_archive_csv, urls))
+    faltan = [u.rsplit("/", 1)[1] for u, f in zip(urls, files) if f is None]
+    kl, oi = {}, {}
+    for f in files[:len(fechas)]:
+        for b in f or []:
+            if b and b[0].isdigit():      # saltea el encabezado
+                kl[int(b[0])] = [float(b[k]) for k in (0, 1, 2, 3, 4, 5, 9)]
+    for f in files[len(fechas):]:
+        if not f:
+            continue
+        ct, col = f[0].index("create_time"), f[0].index("sum_open_interest")
+        for b in f[1:]:
+            if b and b[col]:
+                oi[timegm(time.strptime(b[ct], "%Y-%m-%d %H:%M:%S")) * 1000] = float(b[col])
+    if not kl:
+        raise SystemExit(f"Binance no publica velas de {symbol} {tf} para esos días")
+    return np.array([kl[t] for t in sorted(kl)]), oi, faltan
 
 
 @dataclass
@@ -171,7 +227,8 @@ def iso(t: float) -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(int(t)))
 
 
-def to_api_json(res: HeatmapResult, symbol: str, tf: str, updated: float, oi_missing: int, last_n: int = 1) -> dict:
+def to_api_json(res: HeatmapResult, symbol: str, tf: str, updated: float, oi_missing: int, source: list,
+                last_n: int = 1) -> dict:
     """Las últimas last_n velas, con fuente, unidad y hora de lectura. oi_missing: velas sin dato de interés abierto."""
     data = []
     for i in range(len(res.times) - last_n, len(res.times)):
@@ -184,7 +241,7 @@ def to_api_json(res: HeatmapResult, symbol: str, tf: str, updated: float, oi_mis
         data.append({"time": int(res.times[i]),
                      "time_iso": iso(res.times[i]),
                      "levels": levels})
-    return {"source": SOURCE, "updated_utc": iso(updated),
+    return {"source": source, "updated_utc": iso(updated),
             "data_until_utc": iso(res.times[-1] + TF_SECONDS[tf]), "unit": "USDT", "estimated": True,
             "leverage": {f"L{k + 1}": lev for k, lev in enumerate(TIERS[res.params.mode])},
             "candles_without_open_interest": oi_missing,
@@ -236,7 +293,9 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--symbol", default="BTCUSDT")
     ap.add_argument("--tf", default="1h", choices=list(TF_SECONDS))
-    ap.add_argument("--days", type=float, default=29, help="historia a cargar (OI: máx ~30 días)")
+    ap.add_argument("--source", default="archive", choices=list(SOURCES),
+                    help="archive: archivo público, hasta ayer (UTC); api: hasta la última vela cerrada")
+    ap.add_argument("--days", type=int, default=29, help="días de historia (con --source api, máx ~30)")
     ap.add_argument("--show", type=int, default=None, help="velas a dibujar (las últimas N)")
     ap.add_argument("--mode", default=None, choices=["scalping", "swing"])
     ap.add_argument("--weights", default="0.25,0.25,0.25,0.25")
@@ -250,23 +309,28 @@ def main() -> None:
     updated = time.time()
     end = int(updated * 1000)
     start = end - int(a.days * 86400 * 1000)
-    kl = fetch_klines(a.symbol, a.tf, start, end)
-    kl = kl[kl[:, 0] + TF_SECONDS[a.tf] * 1000 <= end]  # sólo velas cerradas
-    oi = fetch_open_interest(a.symbol, a.tf, start, end)
+    if a.source == "archive":
+        kl, oi, faltan = fetch_archive(a.symbol, a.tf, a.days, updated)
+        if faltan:
+            print("archivos no publicados:", ", ".join(faltan))
+    else:
+        kl = fetch_klines(a.symbol, a.tf, start, end)
+        kl = kl[kl[:, 0] + TF_SECONDS[a.tf] * 1000 <= end]  # sólo velas cerradas
+        oi = fetch_open_interest(a.symbol, a.tf, start, end)
     p = Params(mode=mode, tier_weights=tuple(float(x) for x in a.weights.split(",")))
     res = build(kl, oi, p)
     oi_missing = sum(int(t) * 1000 not in oi for t in res.times)
     print(f"{len(kl)} velas ({oi_missing} sin interés abierto), {len(res.grid)} franjas")
-    print("source:", ", ".join(SOURCE), "| updated_utc:", iso(updated))
+    print("source:", ", ".join(SOURCES[a.source]), "| updated_utc:", iso(updated))
     out = Path(a.out or f"{a.symbol.lower()}_{a.tf}.png")
     tiers = tuple(int(x) - 1 for x in a.tiers.split(","))
     render(res, out, f"{a.symbol} {a.tf} · {mode} · {[TIERS[mode][t] for t in tiers]}", a.show,
            tiers=tiers, min_pct=a.min_pct,
-           caption=f"Estimate, USDT. Source: Binance USD-M Futures public API (klines, openInterestHist). "
+           caption=f"Estimate, USDT. Source: Binance USD-M Futures, public {a.source} (candles and open interest). "
                    f"Read {iso(updated)}, candles closed up to {iso(res.times[-1] + TF_SECONDS[a.tf])}")
     print("imagen:", out.resolve())
     if a.json:
-        Path(a.json).write_text(json.dumps(to_api_json(res, a.symbol, a.tf, updated, oi_missing), indent=1))
+        Path(a.json).write_text(json.dumps(to_api_json(res, a.symbol, a.tf, updated, oi_missing, SOURCES[a.source]), indent=1))
         print("json:", Path(a.json).resolve())
 
 

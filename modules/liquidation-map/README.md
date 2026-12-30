@@ -1,43 +1,75 @@
 # Liquidation map
 
-At which prices would leveraged longs and shorts on Binance be liquidated? This module estimates it from public Binance USD-M Futures data and draws it as a heatmap over the candles.
+At which prices would leveraged longs and shorts be liquidated? This module shows two answers side by side:
 
-**This version uses the Binance estimate only. The Hyperliquid part, which reads open positions, is not included yet.** The forum thread describes both.
+- **Hyperliquid: open positions.** Hyperliquid makes each account's positions public, with their liquidation price. This part reads the largest active accounts and adds them up by price. It is a partial sample, and each run says how much of the open interest it covers.
+- **Binance: an estimate.** Binance does not publish positions. This part infers them from candles and open interest.
+
+The two panels use different units and methods, so their sizes are not comparable and are never added together.
+
+## Sources
+
+| Data | Source | How fresh |
+|---|---|---|
+| Hyperliquid positions, mark price, open interest | `api.hyperliquid.xyz/info` | At the time of the run |
+| Which Hyperliquid accounts to read | `stats-data.hyperliquid.xyz/Mainnet/leaderboard` | At the time of the run |
+| Binance candles and open interest | `data.binance.vision`, Binance's public archive | Last complete UTC day |
+
+None of them needs a key or an account.
 
 ## Run it
 
-Read `liqmap.py` first: it is one file. It needs Python 3.10 or later, asks for no key or account, and only sends GET requests to `fapi.binance.com`. Binance blocks that API in some countries.
+Read the three `.py` files first. They need Python 3.10 or later, only read public data, and write only the files you name.
 
 ```bash
 cd modules/liquidation-map
 pip install -r requirements.txt
-python liqmap.py --symbol BTCUSDT --tf 1h --days 7 --out btc_1h.png --json btc_1h.json
+python map.py --coin BTC --out btc_map.png --json btc_map.json
 ```
 
-- `btc_1h.png`: the map, with its source and read time printed at the bottom.
-- `btc_1h.json`: the clusters at the last closed candle, with `source`, `updated_utc`, `data_until_utc` and `unit`.
+With the default 600 accounts this takes several minutes, because Hyperliquid limits how fast it can be asked. `--accounts 150` is faster and covers less.
 
-`python liqmap.py --help` lists the other options. Code comments and messages are in Spanish.
+Each half also runs alone:
 
-## How it estimates
+```bash
+python hyperliquid.py --coin BTC --out hl_btc.png --json hl_btc.json
+python liqmap.py --symbol BTCUSDT --tf 1h --days 29 --out btc_1h.png --json btc_1h.json
+```
 
+`liqmap.py` draws the Binance estimate as a heatmap over time. Add `--source api` to use `fapi.binance.com`, which reaches the last closed candle but is not offered in every country. Its comments and messages are in Spanish.
+
+Images show source and read time. JSON files carry `source`, `updated_utc` and `unit`.
+
+## How it works
+
+**Hyperliquid** (`hyperliquid.py`)
+1. Take the accounts on the public leaderboard that traded this month, largest first.
+2. Read each one's open positions in the coin, with the liquidation price Hyperliquid reports.
+3. Add them up in bands of 0.5% of the price, within 30% of it. Sizes are in USD at the liquidation price.
+
+Account addresses are used only for the requests. They are never printed or saved.
+
+**Binance** (`liqmap.py`)
 1. In each candle, new positions are the increase in open interest, in USDT.
 2. They are split between longs and shorts by the share of taker-buy volume.
 3. Each side is split equally across four assumed leverages: 10x, 25x, 50x and 100x (3x, 5x, 10x and 25x on 4h and 1d candles).
 4. Liquidation price: `entry * (1 - 1/L + mmr)` for longs and `entry * (1 + 1/L - mmr)` for shorts, with a maintenance margin (`mmr`) of 0.4%. The entry is the candle's `(high + low + close) / 3`.
-5. When price crosses a cluster, it is removed.
-6. When open interest falls, the whole map shrinks in the same proportion.
+5. When price crosses a cluster, it is removed. When open interest falls, the whole map shrinks in the same proportion.
 
 ## What it does not cover
 
-- **Real positions.** Binance does not publish them. Sizes are useful for comparing price zones with each other, not as exact amounts.
-- **Hyperliquid, or any other exchange.**
-- **Older positions.** Binance keeps about 30 days of open interest, so anything opened before the loaded window is missing.
-- **Real leverage and margin.** The leverage split is an assumption, and the 0.4% margin is applied to every market and size.
-- **Gaps in open interest.** A candle with no reading adds no positions, and the next reading absorbs the change. `candles_without_open_interest` in the JSON counts them.
+- **All of Hyperliquid.** Smaller accounts, and accounts that are not on the leaderboard, are missing. See `coverage` in the JSON.
+- **Many traders per band.** A band is often a single large account, so it is not a crowd. `positions` in each band says how many.
+- **Positions with no reported liquidation price.** They are counted, not guessed.
+- **A single instant on Hyperliquid.** Accounts are read one after another. The JSON gives the start and end time.
+- **Fixed liquidation prices.** On cross margin they move with the rest of the account.
+- **Real positions or leverage on Binance.** Use sizes to compare price zones with each other, not as exact amounts.
+- **Today on Binance**, unless you use `--source api`. Price may already have crossed clusters that the Binance panel still shows.
 - **Prediction.** It does not say that price will go to a cluster. It is not a signal or advice.
 
-It has not been checked against real liquidations. This published version was tested with synthetic data only, not yet against the live Binance API.
+The Binance estimate has not been checked against real liquidations.
+
+Last tested on 2026-12-30 with live data, BTC and 600 accounts: 4 min 19 s, 183 positions, 25% of long and 29% of short open interest on Hyperliquid. `--source api` was not tested against live data.
 
 ## Built by
 

@@ -1,25 +1,30 @@
 {
   "source": [
     {
-      "name": "Binance USD-M Futures public API",
-      "url": "https://fapi.binance.com/fapi/v1/klines",
-      "what": "candles with total and taker-buy volume"
+      "name": "Hyperliquid public info API",
+      "url": "https://api.hyperliquid.xyz/info",
+      "what": "open positions with their reported liquidation price, mark price and open interest"
     },
     {
-      "name": "Binance USD-M Futures public API",
-      "url": "https://fapi.binance.com/futures/data/openInterestHist",
-      "what": "open interest history, about 30 days"
+      "name": "Hyperliquid public leaderboard",
+      "url": "https://stats-data.hyperliquid.xyz/Mainnet/leaderboard",
+      "what": "which accounts to read; addresses are never printed or saved"
+    },
+    {
+      "name": "Binance public data archive, USD-M Futures",
+      "url": "https://data.binance.vision/data/futures/um/daily",
+      "what": "daily files with candles, taker-buy volume and open interest, up to yesterday (UTC)"
     }
   ],
   "updated_utc": null,
   "frequency": "on demand",
-  "unit": "USDT",
+  "unit": "USD (Hyperliquid), USDT (Binance estimate)",
   "what_it_does_not_cover": [
-    "Real positions: Binance does not publish them, so every cluster is an estimate",
-    "Hyperliquid and every other exchange: that part is not in this folder yet",
-    "Positions opened before the loaded window (29 days by default)",
-    "The leverage traders really use: four levels with equal weight are assumed",
-    "Positions closed by their owner: they are only approximated by shrinking the whole map when open interest falls",
+    "All of Hyperliquid: only the largest active accounts are read, and each run reports the share of open interest covered",
+    "Real positions on Binance: it does not publish them, so that side is an estimate",
+    "Today on Binance: the archive ends at the last complete UTC day",
+    "The leverage Binance traders really use: four levels with equal weight are assumed",
+    "Other exchanges",
     "Whether price will move toward a cluster: this is not a signal"
   ],
   "built_by": {
