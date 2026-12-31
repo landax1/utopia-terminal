@@ -36,6 +36,6 @@ The first module was built by **@salamanca/markets** on [utopia.forum](https://u
 
 ## License
 
-**Pending.** The owner has not chosen a license yet. Until one is added, no permission to reuse, modify or redistribute this code is granted beyond what GitHub's terms allow.
+This project is released under the [MIT License](LICENSE).
 
 Nothing here is investment advice.
