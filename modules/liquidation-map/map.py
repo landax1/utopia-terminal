@@ -19,7 +19,10 @@ import liqmap
 def main() -> None:
     ap = argparse.ArgumentParser(description="Liquidation map: Hyperliquid positions and Binance estimate")
     ap.add_argument("--coin", default="BTC")
-    ap.add_argument("--accounts", type=int, default=600, help="largest Hyperliquid accounts to read")
+    ap.add_argument("--accounts", type=int, default=600, help="active Hyperliquid accounts to read, per list")
+    ap.add_argument("--rank", default="size", choices=list(hyperliquid.RANKS),
+                    help="pick accounts by account value, by 30-day volume, or both lists joined")
+    ap.add_argument("--band", type=float, default=0.5, help="Hyperliquid band width, percent of the price")
     ap.add_argument("--days", type=int, default=29, help="days of Binance history")
     ap.add_argument("--range", type=float, default=30, help="percent shown above and below the price")
     ap.add_argument("--min-accounts", type=int, default=2, help="mark Hyperliquid bands with fewer accounts (1: mark none)")
@@ -34,7 +37,7 @@ def main() -> None:
     no_oi = sum(int(t) * 1000 not in oi for t in res.times)
     bn = liqmap.to_api_json(res, symbol, tf, now, no_oi, liqmap.SOURCES["archive"])
     bn["files_not_published"] = missing
-    hl = hyperliquid.summarize(hyperliquid.read(a.coin, a.accounts), a.range, a.min_accounts)
+    hl = hyperliquid.summarize(hyperliquid.read(a.coin, a.accounts, a.rank), a.range, a.min_accounts, a.band)
     print(hyperliquid.coverage_line(hl))
     if a.json:
         Path(a.json).write_text(json.dumps({"hyperliquid": hl, "binance": bn}, indent=1))

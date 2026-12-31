@@ -22,7 +22,7 @@
   "frequency": "on demand",
   "unit": "USD (Hyperliquid), USDT (Binance estimate)",
   "what_it_does_not_cover": [
-    "All of Hyperliquid: only the largest active accounts are read, and each run reports the share of open interest covered",
+    "All of Hyperliquid: only a list of active accounts is read (by default the largest, so it shows a few large traders, not the crowd), and each run reports the share of open interest covered",
     "Real positions on Binance: it does not publish them, so that side is an estimate",
     "Today on Binance: the archive ends at the last complete UTC day",
     "The leverage Binance traders really use: four levels with equal weight are assumed",

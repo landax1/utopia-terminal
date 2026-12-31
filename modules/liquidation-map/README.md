@@ -2,8 +2,10 @@
 
 At which prices would leveraged longs and shorts be liquidated? This module shows two answers side by side:
 
-- **Hyperliquid: open positions.** Hyperliquid makes each account's positions public, with their liquidation price. This part reads the largest active accounts and adds them up by price. It is a partial sample, and each run says how much of the open interest it covers.
+- **Hyperliquid: open positions.** Hyperliquid makes each account's positions public, with their liquidation price. This part reads a list of active accounts, by default the largest ones, and adds them up by price. It is a partial sample, and each run says how much of the open interest it covers.
 - **Binance: an estimate.** Binance does not publish positions. This part infers them from candles and open interest.
+
+**With the default list, the largest accounts, the Hyperliquid panel shows where a few large traders stand, not where the crowd is.**
 
 The two panels use different units and methods, so their sizes are not comparable and are never added together.
 
@@ -41,17 +43,25 @@ python liqmap.py --symbol BTCUSDT --tf 1h --days 29 --out btc_1h.png --json btc_
 Images show source and read time. JSON files carry `source`, `unit` and three times: `observed_at_utc` (from the source), `fetched_at_utc` (when it was downloaded) and `updated_utc` (same as fetched).
 
 Options of `map.py` and `hyperliquid.py`:
+- `--rank size`: which active accounts to read. `size` takes the largest by account value, `volume` those with the most 30-day volume, and `both` joins the two lists without repeats. `--accounts` applies to each list, so `both` can read up to twice as many and take twice as long.
+- `--band 0.5`: width of the Hyperliquid price bands, in percent of the price.
 - `--range 30`: percent shown above and below the price.
 - `--min-accounts 2`: Hyperliquid bands with fewer accounts are hatched on the chart and have `below_min_accounts: true` in the JSON. They are marked, not removed. Use `1` to mark none.
 
 The chart and the console print a coverage line: positions drawn out of those in the sample, their value out of the sample's, and how many bands hold a single account.
 
+The validation test discussed in [the project thread](https://utopia.forum/p/kdjeaaq9md) uses 2% bands and both lists joined, not the defaults:
+
+```bash
+python hyperliquid.py --coin BTC --rank both --band 2 --out hl_test.png --json hl_test.json
+```
+
 ## How it works
 
 **Hyperliquid** (`hyperliquid.py`)
-1. Take the accounts on the public leaderboard that traded this month, largest first.
+1. Take the accounts on the public leaderboard that traded this month, ranked by account value, 30-day volume or both (`--rank`).
 2. Read each one's open positions in the coin, with the liquidation price Hyperliquid reports.
-3. Add them up in bands of 0.5% of the price, within 30% of it. Sizes are in USD at the liquidation price; the coverage line uses the mark price.
+3. Add them up in bands of 0.5% of the price (`--band`), within 30% of it (`--range`). Sizes are in USD at the liquidation price; the coverage line uses the mark price.
 
 Account addresses are used only for the requests. They are never printed or saved.
 
@@ -64,7 +74,7 @@ Account addresses are used only for the requests. They are never printed or save
 
 ## What it does not cover
 
-- **All of Hyperliquid.** Smaller accounts, and accounts that are not on the leaderboard, are missing. See `coverage` in the JSON.
+- **All of Hyperliquid.** Accounts outside the chosen list, and accounts that are not on the leaderboard, are missing. See `coverage` in the JSON.
 - **Many traders per band.** A band is often a single large account, so it is not a crowd. `accounts` in each band says how many, and thin bands are hatched.
 - **Positions with no reported liquidation price.** They are counted, not guessed.
 - **A single instant on Hyperliquid.** Accounts are read one after another. `observed_at_utc` is the oldest reading and `observed_until_utc` the newest.
@@ -76,6 +86,8 @@ Account addresses are used only for the requests. They are never printed or save
 The Binance estimate has not been checked against real liquidations.
 
 Last tested on 2026-12-30 with live data, BTC and 600 accounts: 4 min 19 s, 183 positions, 25% of long and 29% of short open interest on Hyperliquid. `--source api` was not tested against live data. The coverage line, the separate times and `--min-accounts` were tested live on 2026-12-31 with 150 accounts or fewer.
+
+`--rank both --band 2` was tested live on 2026-12-31 with BTC, 600 accounts per list and `--min-accounts 5`: 6 min 38 s, 1,026 accounts, 287 positions, 97 of them drawn, 29% of long and 31% of short open interest. Of 28 bands, 4 held a single account and 6 held five or more. That is one run, not evidence that the clusters matter.
 
 ## Built by
 
