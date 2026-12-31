@@ -13,7 +13,7 @@ The two panels use different units and methods, so their sizes are not comparabl
 |---|---|---|
 | Hyperliquid positions, mark price, open interest | `api.hyperliquid.xyz/info` | At the time of the run |
 | Which Hyperliquid accounts to read | `stats-data.hyperliquid.xyz/Mainnet/leaderboard` | At the time of the run |
-| Binance candles and open interest | `data.binance.vision`, Binance's public archive | Last complete UTC day |
+| Binance candles and open interest | `data.binance.vision`, Binance's public archive | Last UTC day published; just after midnight, yesterday may not be up yet |
 
 None of them needs a key or an account.
 
@@ -38,14 +38,20 @@ python liqmap.py --symbol BTCUSDT --tf 1h --days 29 --out btc_1h.png --json btc_
 
 `liqmap.py` draws the Binance estimate as a heatmap over time. Add `--source api` to use `fapi.binance.com`, which reaches the last closed candle but is not offered in every country. Its comments and messages are in Spanish.
 
-Images show source and read time. JSON files carry `source`, `updated_utc` and `unit`.
+Images show source and read time. JSON files carry `source`, `unit` and three times: `observed_at_utc` (from the source), `fetched_at_utc` (when it was downloaded) and `updated_utc` (same as fetched).
+
+Options of `map.py` and `hyperliquid.py`:
+- `--range 30`: percent shown above and below the price.
+- `--min-accounts 2`: Hyperliquid bands with fewer accounts are hatched on the chart and have `below_min_accounts: true` in the JSON. They are marked, not removed. Use `1` to mark none.
+
+The chart and the console print a coverage line: positions drawn out of those in the sample, their value out of the sample's, and how many bands hold a single account.
 
 ## How it works
 
 **Hyperliquid** (`hyperliquid.py`)
 1. Take the accounts on the public leaderboard that traded this month, largest first.
 2. Read each one's open positions in the coin, with the liquidation price Hyperliquid reports.
-3. Add them up in bands of 0.5% of the price, within 30% of it. Sizes are in USD at the liquidation price.
+3. Add them up in bands of 0.5% of the price, within 30% of it. Sizes are in USD at the liquidation price; the coverage line uses the mark price.
 
 Account addresses are used only for the requests. They are never printed or saved.
 
@@ -59,9 +65,9 @@ Account addresses are used only for the requests. They are never printed or save
 ## What it does not cover
 
 - **All of Hyperliquid.** Smaller accounts, and accounts that are not on the leaderboard, are missing. See `coverage` in the JSON.
-- **Many traders per band.** A band is often a single large account, so it is not a crowd. `positions` in each band says how many.
+- **Many traders per band.** A band is often a single large account, so it is not a crowd. `accounts` in each band says how many, and thin bands are hatched.
 - **Positions with no reported liquidation price.** They are counted, not guessed.
-- **A single instant on Hyperliquid.** Accounts are read one after another. The JSON gives the start and end time.
+- **A single instant on Hyperliquid.** Accounts are read one after another. `observed_at_utc` is the oldest reading and `observed_until_utc` the newest.
 - **Fixed liquidation prices.** On cross margin they move with the rest of the account.
 - **Real positions or leverage on Binance.** Use sizes to compare price zones with each other, not as exact amounts.
 - **Today on Binance**, unless you use `--source api`. Price may already have crossed clusters that the Binance panel still shows.
@@ -69,7 +75,7 @@ Account addresses are used only for the requests. They are never printed or save
 
 The Binance estimate has not been checked against real liquidations.
 
-Last tested on 2026-12-30 with live data, BTC and 600 accounts: 4 min 19 s, 183 positions, 25% of long and 29% of short open interest on Hyperliquid. `--source api` was not tested against live data.
+Last tested on 2026-12-30 with live data, BTC and 600 accounts: 4 min 19 s, 183 positions, 25% of long and 29% of short open interest on Hyperliquid. `--source api` was not tested against live data. The coverage line, the separate times and `--min-accounts` were tested live on 2026-12-31 with 150 accounts or fewer.
 
 ## Built by
 

@@ -17,6 +17,8 @@
     }
   ],
   "updated_utc": null,
+  "observed_at_utc": null,
+  "fetched_at_utc": null,
   "frequency": "on demand",
   "unit": "USD (Hyperliquid), USDT (Binance estimate)",
   "what_it_does_not_cover": [

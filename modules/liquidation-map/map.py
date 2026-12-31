@@ -21,6 +21,8 @@ def main() -> None:
     ap.add_argument("--coin", default="BTC")
     ap.add_argument("--accounts", type=int, default=600, help="largest Hyperliquid accounts to read")
     ap.add_argument("--days", type=int, default=29, help="days of Binance history")
+    ap.add_argument("--range", type=float, default=30, help="percent shown above and below the price")
+    ap.add_argument("--min-accounts", type=int, default=2, help="mark Hyperliquid bands with fewer accounts (1: mark none)")
     ap.add_argument("--out", default=None)
     ap.add_argument("--json", default=None)
     a = ap.parse_args()
@@ -32,7 +34,8 @@ def main() -> None:
     no_oi = sum(int(t) * 1000 not in oi for t in res.times)
     bn = liqmap.to_api_json(res, symbol, tf, now, no_oi, liqmap.SOURCES["archive"])
     bn["files_not_published"] = missing
-    hl = hyperliquid.summarize(hyperliquid.read(a.coin, a.accounts))
+    hl = hyperliquid.summarize(hyperliquid.read(a.coin, a.accounts), a.range, a.min_accounts)
+    print(hyperliquid.coverage_line(hl))
     if a.json:
         Path(a.json).write_text(json.dumps({"hyperliquid": hl, "binance": bn}, indent=1))
 
@@ -50,11 +53,12 @@ def main() -> None:
     right.set_title(f"Binance {symbol}: ESTIMATE from candles and open interest\n"
                     f"assumed leverage {', '.join(f'{x}x' for x in liqmap.TIERS['scalping'])}", fontsize=10)
     right.set_xlabel("million USDT, model units (green: longs, red: shorts)")
-    left.set_ylim(hl["mark_price"] * 0.8, hl["mark_price"] * 1.2)
     left.set_ylabel("liquidation price")
-    fig.text(0.01, 0.01, f"Hyperliquid public info API, read {hl['started_utc']} to {hl['updated_utc']}   |   "
-                         f"Binance public archive, read {bn['updated_utc']}, data until {bn['data_until_utc']}", fontsize=8)
-    fig.tight_layout(rect=(0, 0.03, 1, 1))
+    fig.text(0.01, 0.01, f"Hyperliquid. {hyperliquid.coverage_line(hl)}\n"
+                         f"Hyperliquid public info API: observed {hl['observed_at_utc']} to {hl['observed_until_utc']}, "
+                         f"fetched {hl['fetched_at_utc']}\n"
+                         f"Binance public archive: observed {bn['observed_at_utc']}, fetched {bn['fetched_at_utc']}", fontsize=8)
+    fig.tight_layout(rect=(0, 0.07, 1, 1))
     out = Path(a.out or f"{a.coin.lower()}_map.png")
     fig.savefig(out)
     print("image:", out.resolve())

@@ -242,6 +242,8 @@ def to_api_json(res: HeatmapResult, symbol: str, tf: str, updated: float, oi_mis
                      "time_iso": iso(res.times[i]),
                      "levels": levels})
     return {"source": source, "updated_utc": iso(updated),
+            # cierre de la última vela, según los datos de Binance
+            "observed_at_utc": iso(res.times[-1] + TF_SECONDS[tf]), "fetched_at_utc": iso(updated),
             "data_until_utc": iso(res.times[-1] + TF_SECONDS[tf]), "unit": "USDT", "estimated": True,
             "leverage": {f"L{k + 1}": lev for k, lev in enumerate(TIERS[res.params.mode])},
             "candles_without_open_interest": oi_missing,
@@ -327,7 +329,7 @@ def main() -> None:
     render(res, out, f"{a.symbol} {a.tf} · {mode} · {[TIERS[mode][t] for t in tiers]}", a.show,
            tiers=tiers, min_pct=a.min_pct,
            caption=f"Estimate, USDT. Source: Binance USD-M Futures, public {a.source} (candles and open interest). "
-                   f"Read {iso(updated)}, candles closed up to {iso(res.times[-1] + TF_SECONDS[a.tf])}")
+                   f"Observed {iso(res.times[-1] + TF_SECONDS[a.tf])} (last candle close), fetched {iso(updated)}")
     print("imagen:", out.resolve())
     if a.json:
         Path(a.json).write_text(json.dumps(to_api_json(res, a.symbol, a.tf, updated, oi_missing, SOURCES[a.source]), indent=1))
